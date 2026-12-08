@@ -1,0 +1,90 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-analysis:
+    name: Compile & static analysis (PMD)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Compile main and test sources
+        run: ./mvnw -B -ntp test-compile
+
+      - name: PMD static analysis
+        run: ./mvnw -B -ntp pmd:check
+
+      - name: Upload PMD report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pmd-report
+          path: target/pmd.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build-test:
+    name: Verify (tests, coverage, JAR)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build, test and verify
+        run: ./mvnw -B -ntp verify
+
+      - name: Upload Surefire test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload JaCoCo coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload application JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: warehouse-backend-jar
+          path: target/warehouse-backend-*.jar
+          if-no-files-found: error
+          retention-days: 14

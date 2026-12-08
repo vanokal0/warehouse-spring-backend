@@ -69,6 +69,10 @@ SpotPointer POC technical state is tracked in [`.agent/POC_PROGRESS.md`](.agent/
   `src/test/java/.../TestFixtures.java`.
 - Targeted run:
   `.\mvnw.cmd -B test "-Dtest=ClassA,ClassB" "-Djacoco.skip=true"`
+- Static analysis: PMD (`config/pmd/ruleset.xml`, PMD 7.30 via `maven-pmd-plugin`) runs `pmd:check` in `verify` and
+  fails on any violation. Rules excluded there have legacy findings; re-enable a rule only after fixing them.
+- CI: `.github/workflows/backend-ci.yml` (push/PR to `master`, Ubuntu, Temurin 25): `test-compile` + `pmd:check`, then
+  `./mvnw -B -ntp verify`; uploads JAR, Surefire and JaCoCo artifacts. CI needs no database; it does no deployment.
 
 ## Documentation artifacts
 

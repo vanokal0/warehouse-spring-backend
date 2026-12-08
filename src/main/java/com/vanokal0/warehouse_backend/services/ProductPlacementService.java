@@ -93,10 +93,35 @@ public class ProductPlacementService extends BaseSpecificationService<ProductPla
         OrderProduct orderProduct = orderProductRepository.findByConcreteProductAndOrder(concreteProduct, order).orElseThrow(() -> new NoSuchElementException("Продукту в замовлені не знайдено"));
         validatePlacementQuantity(orderProduct, dto.getQuantity(), 0);
 
+        ProductPlacement placement = persistPlacement(orderProduct, room, null, booking, employee, dto.getQuantity(), OPERATOR_ID);
+
+        dto.setNumber(placement.getPlacementNumber());
+        dto.setLotNumber(booking.getParkingLot().getLotNumber());
+
+        return dto;
+    }
+
+    /**
+     * SpotPointer placement completion: same validation, persistence, audit and order status logic as
+     * {@link #createPlacement}, with the new stock linked to the selected storage place. Runs in the caller's
+     * transaction; the caller should hold a lock on the order product.
+     */
+    @Transactional
+    public ProductPlacement createPlacementAt(OrderProduct orderProduct, StoragePlace storagePlace, LotBooking booking,
+                                              Employee employee, int quantity) {
+        Room room = storagePlace.getRoom();
+        validateRoomMatchesProduct(room, orderProduct.getConcreteProduct());
+        validatePlacementQuantity(orderProduct, quantity, 0);
+        return persistPlacement(orderProduct, room, storagePlace, booking, employee, quantity, employee.getId());
+    }
+
+    private ProductPlacement persistPlacement(OrderProduct orderProduct, Room room, StoragePlace storagePlace,
+                                              LotBooking booking, Employee employee, int quantity, Integer actorId) {
         StoredProduct storedProduct = new StoredProduct();
         storedProduct.setRoom(room);
+        storedProduct.setStoragePlace(storagePlace);
         storedProduct.setConcreteProduct(orderProduct.getConcreteProduct());
-        storedProduct.setProductQuantity(dto.getQuantity());
+        storedProduct.setProductQuantity(quantity);
 
         ProductPlacement placement = new ProductPlacement();
         placement.setPlacementNumber(generateUniquePlacementNumber());
@@ -107,7 +132,7 @@ public class ProductPlacementService extends BaseSpecificationService<ProductPla
         placement.setStoredProduct(storedProductRepository.save(storedProduct));
 
 
-        placement.setProductQuantity(dto.getQuantity());
+        placement.setProductQuantity(quantity);
         placement.setPlacementDateTime(Instant.now());
 
         productPlacementRepository.save(placement);
@@ -115,7 +140,7 @@ public class ProductPlacementService extends BaseSpecificationService<ProductPla
         Map<String, Object> newState = toAuditState(placement);
 
         actionLogService.logAction(
-                OPERATOR_ID,
+                actorId,
                 "CREATE",
                 "ProductPlacement",
                 placement.getId(),
@@ -123,16 +148,13 @@ public class ProductPlacementService extends BaseSpecificationService<ProductPla
                 newState
         );
 
+        Order order = orderProduct.getOrder();
         if(orderProductRepository.findOrderProductsByOrderId(order.getId()).stream().filter(op->!productPlacementRepository.existsByOrderProduct(op)).toList().isEmpty()){
             order.setOrderStatus(orderStatusRepository.findByStatusName("STORED").orElseThrow());
             orderRepository.save(order);
         }
 
-
-        dto.setNumber(placement.getPlacementNumber());
-        dto.setLotNumber(booking.getParkingLot().getLotNumber());
-
-        return dto;
+        return placement;
     }
 
     public ProductPlacementDTO updatePlacement(String number, ProductPlacementDTO dto) {
@@ -212,6 +234,9 @@ public class ProductPlacementService extends BaseSpecificationService<ProductPla
         state.put("product", placement.getOrderProduct().getConcreteProduct().getProductName());
         state.put("quantity", placement.getProductQuantity());
         state.put("lotBooking", placement.getLotBooking().getBookingNumber());
+        if (placement.getStoredProduct().getStoragePlace() != null) {
+            state.put("storagePlace", placement.getStoredProduct().getStoragePlace().getCode());
+        }
         return state;
     }
 

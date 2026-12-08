@@ -60,6 +60,15 @@ public final class TestFixtures {
         return r;
     }
 
+    public static StoragePlace storagePlace(Integer id, String code, Room room, boolean active) {
+        StoragePlace p = new StoragePlace();
+        p.setId(id);
+        p.setCode(code);
+        p.setRoom(room);
+        p.setIsActive(active);
+        return p;
+    }
+
     public static LoadingDock dock(Integer id, String number, Warehouse warehouse, boolean active) {
         LoadingDock d = new LoadingDock();
         d.setId(id);

@@ -1,0 +1,12 @@
+.git
+.idea
+.agent
+.github
+.mvn
+target
+*.iml
+mvnw
+mvnw.cmd
+HELP.md
+# Local-only config with secrets; the container uses application-railway.properties.
+src/main/resources/application.properties

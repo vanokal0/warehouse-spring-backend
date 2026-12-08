@@ -24,4 +24,9 @@ public class StoredProduct {
     @Column(name = "product_quantity", nullable = false)
     private Integer productQuantity;
 
+    // Exact location inside room; set by SpotPointer placement completion, NULL for legacy stock.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "storage_place_id")
+    private StoragePlace storagePlace;
+
 }

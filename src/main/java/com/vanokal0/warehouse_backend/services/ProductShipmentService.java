@@ -149,6 +149,50 @@ public class ProductShipmentService extends BaseSpecificationService<ProductShip
         return dto;
     }
 
+    /**
+     * SpotPointer shipment completion. Unlike {@link #createShipment} (which records a new stock row for the shipped
+     * quantity), the shipment references the source stock batch it is taken from, so the batch's on-hand quantity
+     * (stored quantity minus shipments referencing it) decreases — the convention of all existing shipment data.
+     * The order becomes SHIPPED only when every order line is fully shipped. Runs in the caller's transaction; the
+     * caller should hold a lock on the order product.
+     */
+    @Transactional
+    public ProductShipment createShipmentFrom(OrderProduct orderProduct, StoredProduct source, LotBooking booking,
+                                              Employee employee, int quantity) {
+        validateRoomMatchesProduct(source.getRoom(), orderProduct.getConcreteProduct());
+        validateShipmentQuantityWithinOrder(orderProduct, quantity);
+        validateTotalShipmentQuantity(orderProduct, quantity, 0);
+        int shippedFromSource = productShipmentRepository.findByStoredProduct(source).stream()
+                .mapToInt(ProductShipment::getProductQuantity).sum();
+        if (shippedFromSource + quantity > source.getProductQuantity()) {
+            throw new IllegalStateException("Source stock has only " + (source.getProductQuantity() - shippedFromSource)
+                    + " unit(s) left.");
+        }
+
+        ProductShipment shipment = new ProductShipment();
+        shipment.setShipmentNumber(generateUniqueShipmentNumber());
+        shipment.setLotBooking(booking);
+        shipment.setEmployee(employee);
+        shipment.setOrderProduct(orderProduct);
+        shipment.setStoredProduct(source);
+        shipment.setProductQuantity(quantity);
+        shipment.setShipmentDateTime(Instant.now());
+        productShipmentRepository.save(shipment);
+
+        actionLogService.logAction(employee.getId(), "CREATE", "ProductShipment", shipment.getId(), null,
+                toAuditState(shipment));
+
+        Order order = orderProduct.getOrder();
+        boolean fullyShipped = orderProductRepository.findOrderProductsByOrderId(order.getId()).stream()
+                .allMatch(op -> productShipmentRepository.findByOrderProduct(op).stream()
+                        .mapToInt(ProductShipment::getProductQuantity).sum() >= op.getProductQuantity());
+        if (fullyShipped) {
+            order.setOrderStatus(orderStatusRepository.findByStatusName("SHIPPED").orElseThrow());
+            orderRepository.save(order);
+        }
+        return shipment;
+    }
+
     public ProductShipmentDTO updateShipment(String number, ProductShipmentDTO dto) {
         ProductShipment shipment = productShipmentRepository.findByShipmentNumber(number)
                 .orElseThrow(() -> new NoSuchElementException("Відправлення не знайдено"));
@@ -234,6 +278,9 @@ public class ProductShipmentService extends BaseSpecificationService<ProductShip
         state.put("quantity", shipment.getProductQuantity());
         state.put("room", shipment.getStoredProduct().getRoom().getRoomNumber());
         state.put("lotBooking", shipment.getLotBooking().getBookingNumber());
+        if (shipment.getStoredProduct().getStoragePlace() != null) {
+            state.put("storagePlace", shipment.getStoredProduct().getStoragePlace().getCode());
+        }
         return state;
     }
 

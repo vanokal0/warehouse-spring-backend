@@ -72,7 +72,11 @@ SpotPointer POC technical state is tracked in [`.agent/POC_PROGRESS.md`](.agent/
 - Static analysis: PMD (`config/pmd/ruleset.xml`, PMD 7.30 via `maven-pmd-plugin`) runs `pmd:check` in `verify` and
   fails on any violation. Rules excluded there have legacy findings; re-enable a rule only after fixing them.
 - CI: `.github/workflows/backend-ci.yml` (push/PR to `master`, Ubuntu, Temurin 25): `test-compile` + `pmd:check`, then
-  `./mvnw -B -ntp verify`; uploads JAR, Surefire and JaCoCo artifacts. CI needs no database; it does no deployment.
+  `./mvnw -B -ntp verify`; uploads JAR, Surefire and JaCoCo artifacts. CI needs no database.
+- CD (Lab 4 TEST only): Railway GitHub integration on `warehouse-backend-test` (project `wms-lab4-test`), branch
+  `master`, "Wait for CI" on, so Railway deploys only after `Backend CI` succeeds. `backend-smoke-test.yml`
+  (`deployment_status` from `railway-app[bot]`) runs read-only `.github/scripts/smoke-test.sh`. Never add DB
+  init/migration/seed steps or touch the `spotpointer-poc` project. See `docs/railway-deployment.md` section 5.
 
 ## Documentation artifacts
 

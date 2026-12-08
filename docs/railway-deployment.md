@@ -103,6 +103,29 @@ docker run --rm -v "D:\uni\sem6\DB\wms-backups:/backup:ro" mongo:8.0 `
   `CORS_ALLOWED_ORIGINS`.
 - Mobile: point the API base URL to `https://<backend>.up.railway.app/api`.
 
+## 5. Lab 4 TEST project (GitHub Actions CD)
+
+A separate Railway project `wms-lab4-test` (`324fc033-76aa-4c62-814b-62991096a367`, environment `production`
+`c957d478-46f8-4a24-a467-32a7757ccc99`) hosts `warehouse-backend-test`
+(<https://warehouse-backend-test-production.up.railway.app>), `warehouse-web-test`, Postgres 18 and MongoDB 8. The POC
+project is never touched.
+
+- Deployment uses Railway's GitHub integration (project tokens are unavailable on the Limited Trial): only
+  `warehouse-backend-test` is connected to this repository, trigger branch `master`, **Wait for CI** enabled. PR deploys
+  are off. Railway builds the `Dockerfile` from the commit.
+- Wait for CI: the deployment stays `WAITING` until all GitHub Actions workflows of the commit finish; a failed
+  `Backend CI` run skips it. Do not set `cancel-in-progress` for other workflows that must gate deploys.
+- Railway reports the result as a GitHub deployment (environment `wms-lab4-test / production`, creator
+  `railway-app[bot]`). `.github/workflows/backend-smoke-test.yml` (`deployment_status`) then runs read-only
+  `.github/scripts/smoke-test.sh <url>`: `/api/action-logs`, `/api/warehouses` (contains `MA343`) and
+  `/api/warehouses/MA343/floorplan`; a failed Railway deployment fails the workflow. The TEST runtime has no platform
+  healthcheck and Railway reports success before the JVM is up, so the smoke job waits 60 s and then for HTTP 200.
+  Smoke failures are reported, not rolled back.
+- Verify the gate via API: `deploymentTriggers(projectId, environmentId, serviceId)` → `branch: master`,
+  `checkSuites: true`.
+- Databases are restored once manually and are never initialized, migrated or seeded by the pipeline; apply schema
+  scripts manually (section "Database schema changes" in `AGENTS.md`) before pushing code that depends on them.
+
 ## Verified locally (2026-12-05)
 
 Image built from the working tree without `application.properties`; dump restored with the commands above into fresh
